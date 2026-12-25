@@ -38,11 +38,25 @@
       const bacaLink = s => { const m = /(?:^|#)([\w-]{20,})\.([0-9a-f]{32})$/.exec(String(s || '').trim()); return m ? { id: m[1], k: m[2] } : null; };
       let link = null, terakhirCek = 0;
 
+      // One link works on one phone. This number, made here, is how the sheet recognises this phone.
+      const jenisHp = () => { const u = navigator.userAgent, a = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'HP Android' : 'Tablet Android') : 'Komputer'; return a + ', ' + (/SamsungBrowser/.test(u) ? 'Samsung Internet' : /Edg/.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : 'Safari'); };
+      let hp = baca('kkbt-hp');
+      if (!hp) { hp = [...crypto.getRandomValues(new Uint8Array(16))].map(x => ('0' + x.toString(16)).slice(-2)).join(''); if (!tulis('kkbt-hp', hp)) hp = ''; }
+
+      /** The reminder works while the app is closed, so it needs its own copy of the link. */
+      const simpanIngat = async ada => {
+        try {
+          if (ada) { await (await caches.open('kkbt-ingat')).put('ingat', new Response(JSON.stringify({ id: link.id, k: link.k, h: hp, d: jenisHp() }))); return; }
+          await caches.delete('kkbt-ingat');
+          const s = await (await navigator.serviceWorker.getRegistration()).pushManager.getSubscription(); if (s) await s.unsubscribe();
+        } catch (e) { /* no reminder on this phone */ }
+      };
+
       async function kirim(f, p, n, t) {
         const batas = new AbortController(), jam = setTimeout(() => batas.abort(), 45000);
         try {
           // No cookies: it does not matter which Google accounts are on this phone.
-          const r = await fetch('https://script.google.com/macros/s/' + link.id + '/exec', { method: 'POST', body: JSON.stringify({ k: link.k, f: f, p: p, n: n, t: t }), credentials: 'omit', signal: batas.signal });
+          const r = await fetch('https://script.google.com/macros/s/' + link.id + '/exec', { method: 'POST', body: JSON.stringify({ k: link.k, h: hp, d: jenisHp(), f: f, p: p, n: n, t: t }), credentials: 'omit', signal: batas.signal });
           return await r.json();
         } finally { clearTimeout(jam); }
       }
@@ -61,6 +75,7 @@
 
       /** Starts the app that was fetched. */
       function jalankan(a) {
+        if (!latihan) simpanIngat(true);
         document.getElementById('gaya').textContent = a.gaya;
         document.getElementById('layar').innerHTML = '';
         (latihan ? [a.latihan, a.layar] : [a.layar]).forEach(isi => { const s = document.createElement('script'); s.textContent = isi; document.body.appendChild(s); });
@@ -72,7 +87,7 @@
         tampil('KKBT', 'Menyiapkan aplikasi. Sebentar...');
         let h = null;
         for (let i = 0; i < 3 && !(h && !h.gangguan); i++) { if (i) await new Promise(s => setTimeout(s, 2000)); try { h = await kirim('aplikasi', {}); } catch (e) { h = null; } }
-        if (h && h.ok && h.layar) { bersihkan(); tulis('kkbt-link', l); tulis('kkbt-app', h); terakhirCek = Date.now(); jalankan(h); return; }
+        if (h && h.ok && h.layar) { bersihkan(); tulis('kkbt-link', l); tulis('kkbt-app', h); terakhirCek = Date.now(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); jalankan(h); return; }
         if (h && h.linkLama) { mintaLink(h.pesan); return; }
         tampil('Belum tersambung', h && h.pesan || 'Cek internet di HP, lalu coba lagi.', '<button class="utama" id="ulang">Coba lagi</button>');
         tekan('ulang', () => pakai(l));
@@ -89,7 +104,7 @@
       }
 
       /** This link was switched off: nothing of KKBT stays on this phone. */
-      function tutup() { bersihkan(); location.replace(location.pathname); }
+      async function tutup() { bersihkan(); await simpanIngat(false); location.replace(location.pathname); }
 
       function mulai() {
         const lama = baca('kkbt-link'), baru = bacaLink(location.hash), app = baca('kkbt-app');
