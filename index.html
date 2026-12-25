@@ -74,6 +74,12 @@
         tekan('sambung', () => { const l = bacaLink(document.getElementById('isi').value); if (l) pakai(l); else mintaLink('Link ini belum lengkap. Salin semuanya, sampai huruf terakhir.'); });
       }
 
+      /** A link was opened for the first time here. Chat and mail programs open links by themselves to check them, so somebody has to tap. */
+      function tanyaPasang(l) {
+        tampil('Pasang KKBT di sini?', 'Link ini hanya bisa dipakai di satu HP atau komputer. Lanjutkan hanya kalau ini memang HP atau komputer yang akan dipakai.', '<button class="utama" id="pasang">Ya, pasang di sini</button><button id="bukan">Bukan di sini</button>');
+        tekan('pasang', () => pakai(l)); tekan('bukan', () => tampil('Tidak jadi', 'Link ini belum terpakai. Buka lagi di HP atau komputer yang benar.'));
+      }
+
       /** Starts the app that was fetched. */
       function jalankan(a) {
         if (!latihan) simpanIngat(true);
@@ -117,6 +123,7 @@
         }
         link = baru || lama;
         if (!link) { mintaLink(); return; }
+        if (baru && !(lama && lama.k === baru.k && lama.id === baru.id)) { tanyaPasang(baru); return; }
         if (!app || !lama) { pakai(link); return; }
         jalankan(app);
         if (!latihan) cekBaru();
