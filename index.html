@@ -54,10 +54,10 @@
       };
 
       async function kirim(f, p, n, t) {
-        const batas = new AbortController(), jam = setTimeout(() => batas.abort(), 45000);
+        const badan = JSON.stringify({ k: link.k, h: hp, d: jenisHp(), f: f, p: p, n: n, t: t }), batas = new AbortController(), jam = setTimeout(() => batas.abort(), 45000 + badan.length / 40); // a big file gets more time
         try {
           // No cookies: it does not matter which Google accounts are on this phone.
-          const r = await fetch('https://script.google.com/macros/s/' + link.id + '/exec', { method: 'POST', body: JSON.stringify({ k: link.k, h: hp, d: jenisHp(), f: f, p: p, n: n, t: t }), credentials: 'omit', signal: batas.signal });
+          const r = await fetch('https://script.google.com/macros/s/' + link.id + '/exec', { method: 'POST', body: badan, credentials: 'omit', signal: batas.signal });
           return await r.json();
         } finally { clearTimeout(jam); }
       }
