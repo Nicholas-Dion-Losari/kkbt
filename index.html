@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0b4a82">
+  <!-- This page may only talk to Google Apps Script. Anything else is blocked by the browser. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'">
+  <title>KKBT</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="ikon-192.png">
+  <link rel="icon" href="ikon-192.png">
+  <style id="gaya">
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f5f7; color: #14202b; font: 20px/1.45 system-ui, Roboto, Arial, sans-serif; }
+    main { max-width: 560px; margin: 0 auto; padding: 16px; }
+    h1 { font-size: 28px; line-height: 1.25; margin: 4px 0 14px; }
+    input { width: 100%; min-height: 68px; margin: 0 0 10px; padding: 10px 14px; border: 2px solid #8a97a3; border-radius: 14px; font: inherit; }
+    button { width: 100%; min-height: 64px; margin: 0 0 14px; border: 2px solid #0b4a82; border-radius: 14px; background: #fff; color: #0b4a82; font: inherit; font-size: 22px; font-weight: 700; }
+    button.utama { background: #0b4a82; color: #fff; }
+    #tunggu { display: none; }
+  </style>
+</head>
+<body>
+  <main id="layar"></main>
+  <div id="tunggu" role="status">Sebentar...</div>
+  <script>
+    /*
+     * This is only a door. There is no app in here and no data.
+     * It keeps the personal link on this phone, fetches the app with it, and starts the app.
+     */
+    const PINTU = (() => {
+      const baca = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
+      const tulis = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+      const bersihkan = () => ['kkbt-data', 'kkbt-app', 'kkbt-latihan-2'].forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* nothing was kept */ } });
+      const latihan = location.search === '?latihan';
+      const bacaLink = s => { const m = /(?:^|#)([\w-]{20,})\.([0-9a-f]{32})$/.exec(String(s || '').trim()); return m ? { id: m[1], k: m[2] } : null; };
+      let link = null, terakhirCek = 0;
+
+      async function kirim(f, p, n, t) {
+        const batas = new AbortController(), jam = setTimeout(() => batas.abort(), 45000);
+        try {
+          // No cookies: it does not matter which Google accounts are on this phone.
+          const r = await fetch('https://script.google.com/macros/s/' + link.id + '/exec', { method: 'POST', body: JSON.stringify({ k: link.k, f: f, p: p, n: n, t: t }), credentials: 'omit', signal: batas.signal });
+          return await r.json();
+        } finally { clearTimeout(jam); }
+      }
+
+      function tampil(judul, teks, isi) {
+        document.getElementById('layar').innerHTML = '<h1></h1><p></p>' + (isi || '');
+        document.querySelector('#layar h1').textContent = judul;
+        document.querySelector('#layar p').textContent = teks;
+      }
+      const tekan = (id, f) => { document.getElementById(id).onclick = f; };
+
+      function mintaLink(teks) {
+        tampil('KKBT', teks || 'Tempel link pribadi Anda di kotak ini. Cukup sekali saja.', '<input type="text" id="isi" aria-label="Link pribadi" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="utama" id="sambung">Sambungkan</button>');
+        tekan('sambung', () => { const l = bacaLink(document.getElementById('isi').value); if (l) pakai(l); else mintaLink('Link ini belum lengkap. Salin semuanya, sampai huruf terakhir.'); });
+      }
+
+      /** Starts the app that was fetched. */
+      function jalankan(a) {
+        document.getElementById('gaya').textContent = a.gaya;
+        document.getElementById('layar').innerHTML = '';
+        (latihan ? [a.latihan, a.layar] : [a.layar]).forEach(isi => { const s = document.createElement('script'); s.textContent = isi; document.body.appendChild(s); });
+      }
+
+      /** First time on this phone. */
+      async function pakai(l) {
+        link = l;
+        tampil('KKBT', 'Menyiapkan aplikasi. Sebentar...');
+        let h = null;
+        for (let i = 0; i < 3 && !(h && !h.gangguan); i++) { if (i) await new Promise(s => setTimeout(s, 2000)); try { h = await kirim('aplikasi', {}); } catch (e) { h = null; } }
+        if (h && h.ok && h.layar) { bersihkan(); tulis('kkbt-link', l); tulis('kkbt-app', h); terakhirCek = Date.now(); jalankan(h); return; }
+        if (h && h.linkLama) { mintaLink(h.pesan); return; }
+        tampil('Belum tersambung', h && h.pesan || 'Cek internet di HP, lalu coba lagi.', '<button class="utama" id="ulang">Coba lagi</button>');
+        tekan('ulang', () => pakai(l));
+      }
+
+      /** Is there a newer version? It starts as soon as nobody is in the middle of something. */
+      async function cekBaru() {
+        terakhirCek = Date.now();
+        let h; try { h = await kirim('aplikasi', { versi: baca('kkbt-app').versi }); } catch (e) { return; }
+        if (h.linkLama) { tutup(); return; }
+        if (!h.ok || !h.layar || !tulis('kkbt-app', h) || baca('kkbt-app').versi !== h.versi) return;
+        const ganti = () => { if (!window.santai || window.santai()) location.reload(); else setTimeout(ganti, 20000); };
+        ganti();
+      }
+
+      /** This link was switched off: nothing of KKBT stays on this phone. */
+      function tutup() { bersihkan(); location.replace(location.pathname); }
+
+      function mulai() {
+        const lama = baca('kkbt-link'), baru = bacaLink(location.hash), app = baca('kkbt-app');
+        if (location.hash) history.replaceState({}, '', location.pathname + location.search); // do not leave the key in the address bar
+        if (baru && lama && app && (baru.k !== lama.k || baru.id !== lama.id)) {
+          tampil('Pakai link baru?', 'HP ini sudah tersambung. Link yang baru dibuka berbeda. Ganti hanya kalau link ini memang dari kantor.', '<button class="utama" id="tetap">Tetap pakai yang lama</button><button id="ganti">Ganti ke link baru</button>');
+          tekan('tetap', () => location.replace(location.pathname)); tekan('ganti', () => { bersihkan(); pakai(baru); });
+          return;
+        }
+        link = baru || lama;
+        if (!link) { mintaLink(); return; }
+        if (!app || !lama) { pakai(link); return; }
+        jalankan(app);
+        if (!latihan) cekBaru();
+      }
+
+      const pintu = { kirim: kirim, tutup: tutup, tawaran: null };
+      window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); pintu.tawaran = e; });
+      document.addEventListener('visibilitychange', () => { if (!document.hidden && link && !latihan && baca('kkbt-app') && Date.now() - terakhirCek > 1800000) cekBaru(); });
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js'); // so it also opens without a signal
+      setTimeout(mulai);
+      return pintu;
+    })();
+    window.PINTU = PINTU;
+  </script>
+</body>
+</html>
