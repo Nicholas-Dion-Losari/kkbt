@@ -38,8 +38,9 @@
       const bacaLink = s => { const m = /(?:^|#)([\w-]{20,})\.([0-9a-f]{32})$/.exec(String(s || '').trim()); return m ? { id: m[1], k: m[2] } : null; };
       let link = null, terakhirCek = 0;
 
-      // One link works on one phone. This number, made here, is how the sheet recognises this phone.
-      const jenisHp = () => { const u = navigator.userAgent, a = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'HP Android' : 'Tablet Android') : 'Komputer'; return a + ', ' + (/SamsungBrowser/.test(u) ? 'Samsung Internet' : /Edg/.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : 'Safari'); };
+      // One link works on one phone. A tablet in desktop mode calls itself a computer; the touch screen gives it away.
+      // This number, made here, is how the sheet recognises this phone.
+      const jenisHp = () => { const u = navigator.userAgent, sentuh = navigator.maxTouchPoints > 1, kecil = Math.min(screen.width, screen.height) < 600, a = /iPhone/.test(u) ? 'iPhone' : /iPad/.test(u) ? 'iPad' : /Android/.test(u) ? (/Mobile/.test(u) ? 'HP Android' : 'Tablet Android') : sentuh && /X11; Linux/.test(u) ? (kecil ? 'HP Android' : 'Tablet Android') : sentuh && /Macintosh/.test(u) ? 'iPad' : 'Komputer'; return a + ', ' + (/SamsungBrowser/.test(u) ? 'Samsung Internet' : /Edg/.test(u) ? 'Edge' : /Firefox|FxiOS/.test(u) ? 'Firefox' : /Chrome|CriOS/.test(u) ? 'Chrome' : 'Safari'); };
       let hp = baca('kkbt-hp');
       if (!hp) { hp = [...crypto.getRandomValues(new Uint8Array(16))].map(x => ('0' + x.toString(16)).slice(-2)).join(''); if (!tulis('kkbt-hp', hp)) hp = ''; }
 
